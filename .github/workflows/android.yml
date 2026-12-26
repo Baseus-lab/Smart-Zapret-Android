@@ -1,0 +1,49 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Tag or branch of romanvht/ByeByeDPI'
+        default: 'master'
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ByeByeDPI (engine and UI base)
+        uses: actions/checkout@v4
+        with:
+          repository: romanvht/ByeByeDPI
+          ref: ${{ inputs.ref }}
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Apply Smart Zapret name
+        run: |
+          set -euo pipefail
+          gradle=app/build.gradle.kts
+          grep -q 'applicationId = ' "$gradle"
+          sed -i 's/applicationId = "[^"]*"/applicationId = "io.github.baseuslab.smartzapret"/' "$gradle"
+          files=$(grep -rl 'name="app_name"' app/src/main/res)
+          sed -i 's|\(<string name="app_name"[^>]*>\)[^<]*\(</string>\)|\1Smart Zapret\2|' $files
+          grep -rq '>Smart Zapret</string>' app/src/main/res
+
+      - name: Build
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          git rev-parse HEAD > app/build/outputs/apk/upstream-commit.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smart-zapret-apk
+          path: |
+            app/build/outputs/apk/**/*.apk
+            app/build/outputs/apk/upstream-commit.txt
+            LICENSE
+          if-no-files-found: error
